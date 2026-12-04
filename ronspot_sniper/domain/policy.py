@@ -50,7 +50,8 @@ def still_chasing_today(today: dt.date, local_now: dt.datetime, give_up_at: dt.t
     Dublin's today is a day that has already gone by, not one still before 09:30."""
     local_today = local_now.date()
     if local_today != today:
-        return local_today < today
+        # Unequal here, so "<" and "<=" answer alike.
+        return local_today < today  # pragma: no mutate
     return give_up_at is None or local_now.time() < give_up_at
 
 
