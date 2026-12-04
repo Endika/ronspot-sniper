@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import os
-import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
+from ...atomic import write_json_private
 from ...domain.state import State
 
 
@@ -37,12 +36,4 @@ def load_state(path: Path) -> State:
 
 def save_state(state: State, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=".state-")
-    try:
-        with os.fdopen(handle, "w") as stream:
-            json.dump(asdict(state), stream, indent=1)
-        Path(tmp).replace(path)
-        path.chmod(0o600)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    write_json_private(path, asdict(state), indent=1)
