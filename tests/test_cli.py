@@ -159,9 +159,11 @@ NOW = dt.datetime(2026, 10, 5, 9, 0, tzinfo=dt.UTC)
 
 
 class Frozen(dt.datetime):
+    moment = NOW
+
     @classmethod
-    def now(cls, tz: dt.tzinfo | None = None) -> "Frozen":  # type: ignore[override]
-        return NOW.astimezone(tz)  # type: ignore[return-value]
+    def now(cls, tz: dt.tzinfo | None = None) -> "Frozen":
+        return cls.moment.astimezone(tz)  # type: ignore[return-value]
 
 
 class Run:
@@ -172,6 +174,7 @@ class Run:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         config_extra: str = "",
+        now: dt.datetime = NOW,
         **transport: Any,
     ) -> None:
         import types
@@ -201,6 +204,7 @@ class Run:
         monkeypatch.setattr(cli_module, "build_gateway", lambda _: self.gateway)
         monkeypatch.setattr(cli_module, "build_notifier", lambda _kind, _options: self.notifier)
         monkeypatch.setattr(cli_module, "dt", types.SimpleNamespace(datetime=Frozen))
+        monkeypatch.setattr(Frozen, "moment", now)
 
     def main(self, *flags: str) -> int:
         return int(self.cli.main(["--config", str(self.config), *flags]))
@@ -354,12 +358,11 @@ def test_the_parser_names_the_program_and_explains_each_flag(capsys):
     help_text = " ".join(build_parser().format_help().split())
 
     assert help_text.startswith("usage: ronspot-sniper ")
-    for explained in (
-        "say what it would take, take nothing",
-        "what I hold and what is missing",
-        "send that summary to the notifier",
-    ):
-        assert explained in help_text
+    assert (
+        "--dry-run say what it would take, take nothing "
+        "--status what I hold and what is missing "
+        "--report send that summary to the notifier -v, --verbose"
+    ) in help_text
     assert build_parser().parse_args(["-v"]).verbose
     assert build_parser().parse_args([]).config == DEFAULT_CONFIG
 
@@ -415,3 +418,64 @@ def test_every_setup_problem_says_exactly_what_to_do(tmp_path, capsys):
     assert capsys.readouterr().err == (
         f"ronspot-sniper: the session cookie at {unusable} is unusable: 'name'\n"
     )
+
+
+def test_the_window_is_dublins_date_even_when_the_machine_is_elsewhere(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setenv("TZ", "UTC")
+    time.tzset()
+    late = dt.datetime(2026, 10, 5, 23, 30, tzinfo=dt.UTC)
+    run = Run(tmp_path, monkeypatch, config_extra="[sniper]\nweekdays = [0]\n", now=late)
+
+    run.main("--status")
+
+    assert "Still missing: Monday 12/10, Monday 19/10\n" in capsys.readouterr().out
+
+
+def test_status_re_reads_the_whole_window_even_right_after_a_sweep(tmp_path, monkeypatch):
+    run = Run(tmp_path, monkeypatch)
+    run.state.write_text(json.dumps({"last_sweep": time.time()}))
+
+    run.main("--status")
+
+    assert run.transport.paths().count("/member/Claim_release") == 3
+
+
+def test_status_looks_at_today_while_it_is_still_worth_chasing(tmp_path, monkeypatch):
+    extra = '[sniper]\nweekdays = [0]\nlocal_tz = "UTC"\n'
+    run = Run(tmp_path, monkeypatch, config_extra=extra)
+
+    run.main("--status")
+
+    checked = [f["booking_date"] for p, f in run.transport.calls if p.endswith("DayWise")]
+    assert checked == ["2026-10-05"]
+
+
+def test_the_configured_horizon_sets_how_far_the_status_looks(tmp_path, monkeypatch, capsys):
+    extra = '[sniper]\nweekdays = [0]\nhorizon_days = 7\nlocal_tz = "UTC"\n'
+    run = Run(tmp_path, monkeypatch, config_extra=extra)
+
+    run.main("--status")
+
+    assert capsys.readouterr().out.endswith("Still missing: Monday 05/10\n")
+
+
+def test_a_tick_takes_today_while_it_is_still_worth_chasing(tmp_path, monkeypatch, capsys):
+    extra = '[sniper]\nweekdays = [0]\nlocal_tz = "UTC"\n'
+    run = Run(tmp_path, monkeypatch, config_extra=extra, bookable={"2026-10-05"})
+
+    run.main()
+
+    assert capsys.readouterr().out == "booked: Monday 05/10 — 11 Nivel 3\n"
+
+
+def test_a_dry_run_alerts_on_the_console_never_through_the_real_notifier(
+    tmp_path, monkeypatch, capsys
+):
+    run = Run(tmp_path, monkeypatch, status=401)
+
+    run.main("--dry-run")
+
+    assert capsys.readouterr().out.startswith(":lock: Ronspot: the session has expired")
+    assert run.notifier.messages == []
