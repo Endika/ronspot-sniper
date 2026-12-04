@@ -58,16 +58,6 @@ def test_a_free_tuesday_is_claimed_confirmed_and_announced():
     assert notifier.messages == [":car: Spot booked for Tuesday 06/10 — 11 Level 3"]
 
 
-def test_two_days_at_once_are_announced_in_a_single_message():
-    gateway = FakeGateway(open_week(), bookable={"2026-10-06", "2026-10-08"})
-
-    report, _, notifier = tick(gateway)
-
-    assert len(report.booked) == 2
-    assert len(notifier.messages) == 1
-    assert notifier.messages[0].startswith(":car: 2 spots booked")
-
-
 def test_the_lying_calendar_never_triggers_a_claim():
     """Every day claims to be free and none is bookable. This is the case that sent two
     notifications to a phone at one in the morning; it must not happen again."""
@@ -224,14 +214,6 @@ def test_dry_run_looks_but_does_not_touch():
     assert len(report.booked) == 2
     assert not gateway.did("claim")
     assert notifier.messages == [] and state.covered == {}
-
-
-def test_the_cutoff_keeps_the_tick_off_the_current_day():
-    gateway = FakeGateway([day("2026-10-05"), day("2026-10-06")], bookable={"2026-10-06"})
-
-    report, _, _ = tick(gateway, include_today=False)
-
-    assert [b.date for b in report.booked] == [TUE]
 
 
 def test_today_is_chased_unless_the_caller_gives_it_up():

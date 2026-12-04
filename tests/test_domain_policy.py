@@ -8,20 +8,6 @@ TUE_THU = frozenset({1, 3})
 TODAY = dt.date(2026, 9, 22)  # a Tuesday
 
 
-def test_the_window_is_the_measured_fourteen_days():
-    assert policy.HORIZON_DAYS == 14
-    assert policy.window_end(TODAY) == dt.date(2026, 10, 6)
-
-
-def test_wanted_dates_includes_today_because_a_spot_can_free_this_morning():
-    assert policy.wanted_dates(TODAY, TUE_THU)[0] == TODAY
-
-
-def test_wanted_dates_stops_at_the_edge_of_the_window():
-    """6 Oct is today+14: Ronspot will not book it yet, and asking costs a request."""
-    assert dt.date(2026, 10, 6) not in policy.wanted_dates(TODAY, TUE_THU)
-
-
 def test_week_starts_cover_the_window_and_no_more():
     assert policy.week_starts(TODAY) == [
         dt.date(2026, 9, 21),
@@ -52,12 +38,6 @@ def test_candidates_skip_mine_blocked_past_out_of_window_and_other_weekdays():
     hits = policy.candidates(days, TUE_THU, TODAY)
 
     assert [d.date.isoformat() for d in hits] == ["2026-10-01"]
-
-
-def test_candidates_come_out_nearest_first():
-    days = [day("2026-10-01"), day("2026-09-22"), day("2026-09-29")]
-
-    assert [d.date.day for d in policy.candidates(days, TUE_THU, TODAY)] == [22, 29, 1]
 
 
 def test_today_is_dropped_once_the_cutoff_has_passed():

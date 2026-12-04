@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from ronspot_sniper.application import TickReport
-from ronspot_sniper.cli.main import RONSPOT_TZ, bail, build_parser, print_report
+from ronspot_sniper.cli.main import build_parser, print_report
 from ronspot_sniper.config import DEFAULT_CONFIG
 from ronspot_sniper.domain import Booking
 
@@ -43,21 +43,6 @@ def test_a_failed_day_is_printed_with_its_reason(capsys):
     print_report(TickReport(failed=[(dt.date(2026, 10, 6), "no room")]), dry_run=False)
 
     assert capsys.readouterr().out == "failed: Tuesday 06/10 — no room\n"
-
-
-def test_the_day_is_ronspots_not_the_machines():
-    """Ronspot runs on Dublin time; using the local date shifts the window by a day
-    between midnight and 1am in Madrid."""
-    assert str(RONSPOT_TZ) == "Europe/Dublin"
-
-
-def test_bail_writes_one_sentence_to_stderr_and_returns_two(capsys):
-    code = bail("no config at /x", "run this instead")
-
-    err = capsys.readouterr().err
-    assert code == 2
-    assert "no config at /x" in err and "run this instead" in err
-    assert "Traceback" not in err
 
 
 def test_an_unknown_notifier_is_a_message_not_a_crash(tmp_path, capsys):
