@@ -23,7 +23,7 @@ class Discord:
 
     @classmethod
     def from_options(cls, options: Mapping[str, str]) -> Discord | None:
-        webhook = options.get("webhook", "")
+        webhook = options.get("webhook")
         return cls(webhook) if webhook else None
 
     def send(self, text: str) -> bool:

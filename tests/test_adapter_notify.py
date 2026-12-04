@@ -70,14 +70,14 @@ def test_discord_judges_the_alert_by_the_status_code(status, accepted, caplog):
     sent = Discord("https://x/y", session=FakeHTTP(status=status)).send("hi")
 
     assert sent is accepted
-    assert (f"Discord answered {status}" in caplog.text) is not accepted
+    assert caplog.messages == ([] if accepted else [f"Discord answered {status}"])
 
 
 def test_discord_reports_a_network_failure_instead_of_raising(caplog):
     boom = requests.ConnectionError("no route")
 
     assert not Discord("https://x/y", session=FakeHTTP(boom=boom)).send("hi")
-    assert "Discord did not accept the alert: no route" in caplog.text
+    assert caplog.messages == ["Discord did not accept the alert: no route"]
 
 
 def test_slack_posts_with_its_token_channel_and_a_timeout():
@@ -101,13 +101,13 @@ def test_slack_reads_the_ok_field_not_just_the_status(caplog):
 
     assert good.send("hi")
     assert not bad.send("hi")
-    assert "Slack answered an error: channel_not_found" in caplog.text
+    assert caplog.messages == ["Slack answered an error: channel_not_found"]
 
 
 @pytest.mark.parametrize("boom", [requests.ConnectionError("no route"), ValueError("not json")])
 def test_slack_reports_a_failed_call_instead_of_raising(boom, caplog):
     assert not Slack("t", "c", session=FakeHTTP(boom=boom)).send("hi")
-    assert f"Slack did not accept the alert: {boom}" in caplog.text
+    assert caplog.messages == [f"Slack did not accept the alert: {boom}"]
 
 
 @pytest.mark.parametrize(
@@ -121,6 +121,21 @@ def test_a_complete_section_builds_its_own_adapter(kind, options):
     assert isinstance(build(kind, options), ADAPTERS_BY_CLASS[kind])
 
 
+def test_the_adapters_built_from_options_post_with_those_options(monkeypatch):
+    http = FakeHTTP()
+    monkeypatch.setattr(requests, "Session", lambda: http)
+
+    build("slack", {"token": "xoxb-1", "channel": "C1"}).send("a")
+    build("discord", {"webhook": "https://x/y"}).send("b")
+
+    assert [c["url"] for c in http.calls] == [
+        "https://slack.com/api/chat.postMessage",
+        "https://x/y",
+    ]
+    assert http.calls[0]["headers"] == {"Authorization": "Bearer xoxb-1"}
+    assert http.calls[0]["json"] == {"channel": "C1", "text": "a"}
+
+
 @pytest.mark.parametrize(
     ("kind", "options"),
     [("slack", {"token": "t"}), ("slack", {"channel": "c"}), ("discord", {})],
@@ -130,8 +145,10 @@ def test_an_incomplete_section_falls_back_to_the_console(kind, options):
 
 
 def test_an_unknown_adapter_says_which_ones_exist():
-    with pytest.raises(UnknownNotifier, match="discord"):
+    with pytest.raises(UnknownNotifier) as caught:
         build("telegram", {})
+
+    assert str(caught.value) == "'telegram' does not exist; available: console, discord, slack"
 
 
 def test_an_adapter_without_its_options_falls_back_to_the_console():

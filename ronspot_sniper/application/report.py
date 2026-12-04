@@ -58,7 +58,7 @@ def daily_summary(
         note = ""
         if date == today and not include_today and give_up_at is not None:
             note = f" (given up, past {give_up_at:%H:%M})"
-        failures = state.rejected.get(date.isoformat(), 0)
+        failures = state.rejected.get(date.isoformat())
         if failures:
             note += f" ({failures} rejections)"
         missing.append(f"{pretty_date(date)}{note}")
