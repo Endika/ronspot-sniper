@@ -479,3 +479,14 @@ def test_a_dry_run_alerts_on_the_console_never_through_the_real_notifier(
 
     assert capsys.readouterr().out.startswith(":lock: Ronspot: the session has expired")
     assert run.notifier.messages == []
+
+
+def test_a_day_given_up_is_neither_checked_nor_booked(tmp_path, monkeypatch, capsys):
+    extra = '[sniper]\nweekdays = [0]\nlocal_tz = "Europe/Madrid"\n'
+    run = Run(tmp_path, monkeypatch, config_extra=extra, bookable={"2026-10-05"})
+
+    run.main("--status")
+    run.main()
+
+    assert not any(p.endswith(("DayWise", "claimSpot")) for p in run.transport.paths())
+    assert "booked" not in capsys.readouterr().out
