@@ -94,11 +94,20 @@ def _parse_time(raw: object) -> dt.time | None:
     return dt.time.fromisoformat(str(raw))
 
 
+def _cookie_list(raw: Any) -> Any:
+    return raw["cookies"] if isinstance(raw, dict) and "cookies" in raw else raw
+
+
+def _is_ronspot(cookie: Mapping[str, Any]) -> bool:
+    # Any default without "ronspot" in it reads the same.
+    no_domain = ""  # pragma: no mutate
+    return "ronspot" in cookie.get("domain", no_domain)
+
+
 def load_cookies(path: Path) -> dict[str, str]:
     """Reads the storage state left by `tools/capture.mjs` and picks Ronspot's cookies."""
-    raw = json.loads(path.read_text())
-    cookies = raw["cookies"] if isinstance(raw, dict) and "cookies" in raw else raw
-    return {c["name"]: c["value"] for c in cookies if "ronspot" in c.get("domain", "")}
+    cookies = _cookie_list(json.loads(path.read_text()))
+    return {c["name"]: c["value"] for c in cookies if _is_ronspot(c)}
 
 
 def save_cookies(path: Path, fresh: Mapping[str, str]) -> bool:
@@ -106,15 +115,15 @@ def save_cookies(path: Path, fresh: Mapping[str, str]) -> bool:
 
     Only cookies the file already has are touched. Returns whether anything changed."""
     raw = json.loads(path.read_text())
-    cookies = raw["cookies"] if isinstance(raw, dict) and "cookies" in raw else raw
-    changed = False
-    for cookie in cookies:
-        value = fresh.get(cookie["name"])
-        if "ronspot" in cookie.get("domain", "") and value and value != cookie["value"]:
-            cookie["value"] = value
-            changed = True
-    if not changed:
+    rotated = [
+        (cookie, value)
+        for cookie in _cookie_list(raw)
+        if _is_ronspot(cookie) and (value := fresh.get(cookie["name"])) and value != cookie["value"]
+    ]
+    if not rotated:
         return False
+    for cookie, value in rotated:
+        cookie["value"] = value
     handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=".session-")
     try:
         with os.fdopen(handle, "w") as stream:
