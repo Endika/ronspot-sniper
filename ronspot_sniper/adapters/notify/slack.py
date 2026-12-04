@@ -21,7 +21,7 @@ class Slack:
 
     @classmethod
     def from_options(cls, options: Mapping[str, str]) -> Slack | None:
-        token, channel = options.get("token", ""), options.get("channel", "")
+        token, channel = options.get("token"), options.get("channel")
         return cls(token, channel) if token and channel else None
 
     def send(self, text: str) -> bool:

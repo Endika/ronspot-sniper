@@ -1,5 +1,7 @@
 import datetime as dt
 
+import pytest
+
 from ronspot_sniper.application import TickReport
 from ronspot_sniper.cli.main import RONSPOT_TZ, bail, build_parser, print_report
 from ronspot_sniper.domain import Booking
@@ -16,14 +18,24 @@ def test_backoff_and_outages_stay_out_of_the_log(capsys):
 def test_a_real_stop_is_printed(capsys):
     print_report(TickReport(stopped="session expired"), dry_run=False)
 
-    assert "session expired" in capsys.readouterr().out
+    assert capsys.readouterr().out == "stopped: session expired\n"
 
 
-def test_a_booking_is_printed_with_its_bay(capsys):
-    print_report(TickReport(booked=[Booking(dt.date(2026, 10, 6), 1, "11 Level 3")]), False)
+@pytest.mark.parametrize(("dry_run", "verb"), [(False, "booked"), (True, "would book")])
+def test_a_booking_is_printed_with_its_bay_and_whether_it_was_real(capsys, dry_run, verb):
+    booked = [Booking(dt.date(2026, 10, 6), 1, "11 Level 3"), Booking(dt.date(2026, 10, 8), 1, "")]
 
-    out = capsys.readouterr().out
-    assert "Tuesday 06/10" in out and "11 Level 3" in out
+    print_report(TickReport(booked=booked), dry_run)
+
+    assert capsys.readouterr().out == (
+        f"{verb}: Tuesday 06/10 — 11 Level 3\n{verb}: Thursday 08/10 — no number\n"
+    )
+
+
+def test_a_failed_day_is_printed_with_its_reason(capsys):
+    print_report(TickReport(failed=[(dt.date(2026, 10, 6), "no room")]), dry_run=False)
+
+    assert capsys.readouterr().out == "failed: Tuesday 06/10 — no room\n"
 
 
 def test_the_day_is_ronspots_not_the_machines():
