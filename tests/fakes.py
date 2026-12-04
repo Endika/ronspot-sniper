@@ -138,9 +138,13 @@ class FakeTransport:
         vehicles_body: str | None = None,
         offline: bool = False,
         rotate_session_to: str | None = None,
+        body: str | None = None,
     ) -> None:
         self.cookies = requests.cookies.RequestsCookieJar()
         self._rotate_to = rotate_session_to
+        self._body = body
+        self.urls: list[str] = []
+        self.timeouts: list[float | None] = []
         self.calls: list[tuple[str, dict[str, str]]] = []
         self._weeks = weeks or {}
         self._claim = claim
@@ -156,12 +160,16 @@ class FakeTransport:
         path = urlsplit(url).path
         fields = {k: str(v) for k, v in (data or {}).items()}
         self.calls.append((path, fields))
+        self.urls.append(url)
+        self.timeouts.append(timeout)
         if self._rotate_to:
             self.cookies.set("ci_session", self._rotate_to, domain="my.ronspot.ie")
         if self._offline:
             raise requests.ConnectionError("the router is rebooting")
         if self._status != 200:
             return FakeResponse("", self._status)
+        if self._body is not None:
+            return FakeResponse(self._body)
         if path.endswith("GetAvalablevehicleTypeDayWise"):
             if self._vehicles_status is not None:
                 return FakeResponse(self._vehicles_body or "", self._vehicles_status)
