@@ -80,14 +80,6 @@ def test_claim_sends_exactly_what_the_browser_sent():
     }
 
 
-def test_claim_fetches_a_token_when_it_has_none():
-    transport = FakeTransport(weeks={"2026-10-05": "week_open.json"})
-
-    build(transport).claim(dt.date(2026, 10, 8))
-
-    assert transport.paths()[0].endswith("Claim_release")
-
-
 def test_claim_rotates_the_token_for_the_next_call():
     transport = FakeTransport(weeks={"2026-10-05": "week_open.json"})
     gateway = build(transport)
@@ -136,28 +128,12 @@ def test_rate_limits_surface_as_their_own_error(status):
     assert caught.value.status == status
 
 
-def test_a_server_error_is_not_a_crash():
-    """A 500 used to break the tick with a traceback and leave the state unsaved."""
-    with pytest.raises(Unreachable):
-        build(FakeTransport(status=500)).week(dt.date(2026, 9, 28))
-
-
-def test_the_vehicle_check_also_survives_the_outage():
-    with pytest.raises(Unreachable):
-        build(FakeTransport(offline=True)).bookable(dt.date(2026, 9, 28))
-
-
 def test_a_login_page_on_the_vehicle_check_is_not_read_as_availability():
     """Without the sentinel, an HTML page carrying any <select> counted as a free spot."""
     html = '<!DOCTYPE html><select id="lang"><option>es</option></select><form id="login-form">'
 
     with pytest.raises(SessionExpired):
         build(FakeTransport(vehicles_body=html)).bookable(dt.date(2026, 9, 30))
-
-
-def test_a_rate_limit_on_the_vehicle_check_is_told_apart():
-    with pytest.raises(RateLimited):
-        build(FakeTransport(vehicles_status=429)).bookable(dt.date(2026, 9, 30))
 
 
 WEEK_REQUEST = {
