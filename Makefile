@@ -1,13 +1,14 @@
 CONFIG ?= ~/.ronspot/config.toml
 RUN := uv run --locked
 
-.PHONY: install lint format format-check types test mutation check tick dry-run status report
+.PHONY: install lint format format-check types test test-cov mutation check tick dry-run status report
 
 install:
 	uv sync --locked
 
 lint:
 	$(RUN) ruff check .
+	node --check tools/capture.mjs
 
 format:
 	$(RUN) ruff check --fix .
@@ -21,6 +22,9 @@ types:
 
 test:
 	$(RUN) pytest -q
+
+test-cov:
+	$(RUN) pytest --cov --cov-report=term-missing
 
 mutation:
 	$(RUN) mutmut run
