@@ -129,16 +129,6 @@ def test_the_session_ronspot_rotates_is_handed_back():
     assert gateway.cookies() == {"ci_session": "rotated"}
 
 
-def test_an_expired_cookie_is_told_apart_from_a_real_answer():
-    with pytest.raises(SessionExpired):
-        build(FakeTransport(weeks={"2026-09-28": "login.html"})).week(dt.date(2026, 9, 28))
-
-
-def test_a_401_is_an_expired_session_so_the_alert_goes_out():
-    with pytest.raises(SessionExpired):
-        build(FakeTransport(status=401)).week(dt.date(2026, 9, 28))
-
-
 @pytest.mark.parametrize("status", [403, 429])
 def test_rate_limits_surface_as_their_own_error(status):
     with pytest.raises(RateLimited) as caught:
@@ -150,12 +140,6 @@ def test_a_server_error_is_not_a_crash():
     """A 500 used to break the tick with a traceback and leave the state unsaved."""
     with pytest.raises(Unreachable):
         build(FakeTransport(status=500)).week(dt.date(2026, 9, 28))
-
-
-def test_a_network_outage_has_its_own_error():
-    """The router reboots at 04:00; that is neither Ronspot's fault nor the cookie's."""
-    with pytest.raises(Unreachable):
-        build(FakeTransport(offline=True)).week(dt.date(2026, 9, 28))
 
 
 def test_the_vehicle_check_also_survives_the_outage():

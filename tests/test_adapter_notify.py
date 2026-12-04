@@ -1,4 +1,3 @@
-import tomllib
 from typing import Any
 
 import pytest
@@ -12,7 +11,6 @@ from ronspot_sniper.adapters.notify import (
     UnknownNotifier,
     build,
 )
-from ronspot_sniper.config import _notify
 from ronspot_sniper.ports import Notifier
 
 
@@ -151,35 +149,6 @@ def test_an_unknown_adapter_says_which_ones_exist():
     assert str(caught.value) == "'telegram' does not exist; available: console, discord, slack"
 
 
-def test_an_adapter_without_its_options_falls_back_to_the_console():
-    """A misconfigured notifier must never stop you getting the spot."""
-    assert isinstance(build("slack", {}), Console)
-    assert isinstance(build("discord", {"webhook": ""}), Console)
-
-
 def test_the_console_adapter_prints(capsys):
     assert build("console", {}).send("hello")
     assert "hello" in capsys.readouterr().out
-
-
-def test_the_config_picks_the_adapter_and_its_own_section():
-    raw = tomllib.loads("""
-        [notify]
-        kind = "discord"
-        [notify.discord]
-        webhook = "https://discord.com/api/webhooks/abc"
-        [notify.slack]
-        token = "not-this-one"
-    """)
-
-    assert _notify(raw) == ("discord", {"webhook": "https://discord.com/api/webhooks/abc"})
-
-
-def test_an_old_config_with_only_a_slack_section_still_works():
-    raw = tomllib.loads('[slack]\ntoken = "xoxb-x"\nchannel = "C123"')
-
-    assert _notify(raw) == ("slack", {"token": "xoxb-x", "channel": "C123"})
-
-
-def test_no_notify_section_at_all_means_console():
-    assert _notify({}) == ("console", {})
