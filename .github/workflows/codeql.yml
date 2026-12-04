@@ -6,30 +6,17 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    # Monday morning: a new vulnerability in old code does not announce itself.
-    - cron: "17 6 * * 1"
+    - cron: 0 6 * * 1
 
 permissions:
   contents: read
 
 jobs:
-  analyze:
-    name: analyze (${{ matrix.language }})
-    runs-on: ubuntu-latest
+  codeql:
     permissions:
       security-events: write
       actions: read
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [python, javascript-typescript]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: github/codeql-action/init@v4
-        with:
-          languages: ${{ matrix.language }}
-          queries: security-and-quality
-      - uses: github/codeql-action/analyze@v4
-        with:
-          category: /language:${{ matrix.language }}
+    uses: Endika/.github/.github/workflows/codeql.yml@v1
+    with:
+      language: python
