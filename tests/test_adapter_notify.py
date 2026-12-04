@@ -2,6 +2,7 @@ import tomllib
 from typing import Any
 
 import pytest
+import requests
 
 from ronspot_sniper.adapters.notify import (
     ADAPTERS,
@@ -28,15 +29,20 @@ class FakeHTTP:
         self._payload = payload if payload is not None else {"ok": True}
         self._boom = boom
         self.posts: list[tuple[str, dict[str, Any]]] = []
+        self.calls: list[dict[str, Any]] = []
 
     def post(self, url: str, **kwargs: Any) -> "FakeHTTP":
         if self._boom is not None:
             raise self._boom
         self.posts.append((url, kwargs.get("json", {})))
+        self.calls.append({"url": url, **kwargs})
         return self
 
     def json(self) -> dict[str, Any]:
         return self._payload
+
+
+ADAPTERS_BY_CLASS = {"discord": Discord, "slack": Slack}
 
 
 def test_every_adapter_satisfies_the_port():
@@ -45,24 +51,82 @@ def test_every_adapter_satisfies_the_port():
         assert isinstance(made, Notifier), name
 
 
-def test_discord_posts_the_text_to_the_webhook():
+def test_discord_posts_the_text_to_the_webhook_with_a_timeout():
     http = FakeHTTP()
     discord = Discord("https://discord.com/api/webhooks/abc", session=http)
 
     assert discord.send("spot booked")
-    assert http.posts == [("https://discord.com/api/webhooks/abc", {"content": "spot booked"})]
+    assert http.calls == [
+        {
+            "url": "https://discord.com/api/webhooks/abc",
+            "json": {"content": "spot booked"},
+            "timeout": 15,
+        }
+    ]
 
 
-def test_discord_reports_failure_instead_of_raising():
-    assert not Discord("https://x/y", session=FakeHTTP(status=404)).send("hi")
+@pytest.mark.parametrize(("status", "accepted"), [(204, True), (399, True), (400, False)])
+def test_discord_judges_the_alert_by_the_status_code(status, accepted, caplog):
+    sent = Discord("https://x/y", session=FakeHTTP(status=status)).send("hi")
+
+    assert sent is accepted
+    assert (f"Discord answered {status}" in caplog.text) is not accepted
 
 
-def test_slack_reads_the_ok_field_not_just_the_status():
+def test_discord_reports_a_network_failure_instead_of_raising(caplog):
+    boom = requests.ConnectionError("no route")
+
+    assert not Discord("https://x/y", session=FakeHTTP(boom=boom)).send("hi")
+    assert "Discord did not accept the alert: no route" in caplog.text
+
+
+def test_slack_posts_with_its_token_channel_and_a_timeout():
+    http = FakeHTTP()
+
+    assert Slack("xoxb-1", "C1", session=http).send("hi")
+
+    assert http.calls == [
+        {
+            "url": "https://slack.com/api/chat.postMessage",
+            "headers": {"Authorization": "Bearer xoxb-1"},
+            "json": {"channel": "C1", "text": "hi"},
+            "timeout": 15,
+        }
+    ]
+
+
+def test_slack_reads_the_ok_field_not_just_the_status(caplog):
     good = Slack("t", "c", session=FakeHTTP(payload={"ok": True}))
     bad = Slack("t", "c", session=FakeHTTP(payload={"ok": False, "error": "channel_not_found"}))
 
     assert good.send("hi")
     assert not bad.send("hi")
+    assert "Slack answered an error: channel_not_found" in caplog.text
+
+
+@pytest.mark.parametrize("boom", [requests.ConnectionError("no route"), ValueError("not json")])
+def test_slack_reports_a_failed_call_instead_of_raising(boom, caplog):
+    assert not Slack("t", "c", session=FakeHTTP(boom=boom)).send("hi")
+    assert f"Slack did not accept the alert: {boom}" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("kind", "options"),
+    [
+        ("discord", {"webhook": "https://x/y"}),
+        ("slack", {"token": "t", "channel": "c"}),
+    ],
+)
+def test_a_complete_section_builds_its_own_adapter(kind, options):
+    assert isinstance(build(kind, options), ADAPTERS_BY_CLASS[kind])
+
+
+@pytest.mark.parametrize(
+    ("kind", "options"),
+    [("slack", {"token": "t"}), ("slack", {"channel": "c"}), ("discord", {})],
+)
+def test_an_incomplete_section_falls_back_to_the_console(kind, options):
+    assert isinstance(build(kind, options), Console)
 
 
 def test_an_unknown_adapter_says_which_ones_exist():

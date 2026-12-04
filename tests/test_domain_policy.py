@@ -119,3 +119,29 @@ def test_without_a_cutoff_today_is_chased_all_day():
     night = dt.datetime(2026, 9, 22, 23, 59, tzinfo=MADRID)
 
     assert policy.still_chasing_today(TODAY, night, None)
+
+
+def test_a_shorter_horizon_narrows_every_view_of_the_window():
+    week = 7
+    days = [day("2026-09-29"), day("2026-10-01")]
+    mine = [day("2026-09-29", mine=True), day("2026-10-01", mine=True)]
+
+    assert policy.window_end(TODAY, week) == dt.date(2026, 9, 29)
+    assert policy.week_starts(TODAY, week) == [dt.date(2026, 9, 21), dt.date(2026, 9, 28)]
+    assert policy.wanted_dates(TODAY, TUE_THU, week) == [TODAY, dt.date(2026, 9, 24)]
+    assert policy.weeks_to_poll(TODAY, TUE_THU, set(), week) == [dt.date(2026, 9, 21)]
+    assert policy.candidates(days, TUE_THU, TODAY, week) == []
+    assert policy.already_mine(mine, TUE_THU, TODAY, week) == []
+
+
+def test_the_day_after_today_is_still_chased_once_today_is_given_up():
+    sunday = dt.date(2026, 9, 20)
+    covered = {dt.date(2026, 9, 28), dt.date(2026, 10, 5)}
+
+    assert policy.weeks_to_poll(sunday, {0}, covered, include_today=False) == [dt.date(2026, 9, 21)]
+
+
+def test_already_mine_counts_today_but_not_the_first_day_out_of_the_window():
+    days = [day("2026-09-22", mine=True), day("2026-10-06", mine=True)]
+
+    assert [d.date.isoformat() for d in policy.already_mine(days, TUE_THU, TODAY)] == ["2026-09-22"]
