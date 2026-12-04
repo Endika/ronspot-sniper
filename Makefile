@@ -1,7 +1,7 @@
 CONFIG ?= ~/.ronspot/config.toml
 RUN := uv run --locked
 
-.PHONY: install lint format format-check types test check tick dry-run status report
+.PHONY: install lint format format-check types test mutation check tick dry-run status report
 
 install:
 	uv sync --locked
@@ -21,6 +21,10 @@ types:
 
 test:
 	$(RUN) pytest -q
+
+mutation:
+	$(RUN) mutmut run
+	test -z "$$($(RUN) mutmut results)"
 
 check: lint format-check types test
 

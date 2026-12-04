@@ -13,7 +13,7 @@ requires-python = ">=3.11"
 dependencies = ["requests>=2.31"]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "types-requests"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "types-requests", "mutmut==3.10.0"]
 
 [project.scripts]
 ronspot-sniper = "ronspot_sniper.cli:main"
@@ -34,6 +34,7 @@ packages = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+extend-exclude = ["mutants"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "RET", "ARG", "PTH", "RUF"]
@@ -46,6 +47,14 @@ python_version = "3.11"
 strict = true
 warn_unreachable = true
 files = ["ronspot_sniper", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mutmut]
+source_paths = ["ronspot_sniper/"]
+also_copy = ["tests/"]
+disable_mutation_types = ["string.lower", "string.upper"]
 
 [[tool.mypy.overrides]]
 module = "tests.*"
