@@ -45,6 +45,10 @@ class FakeGateway:
         confirms: bool = True,
         raises: GatewayError | None = None,
         raises_on: str = "week",
+        claim_message: str | None = None,
+        rejected_days: set[str] | None = None,
+        unconfirmed_days: set[str] | None = None,
+        raises_for_days: dict[str, GatewayError] | None = None,
     ) -> None:
         self.days = days or []
         self._bookable = bookable or set()
@@ -52,7 +56,13 @@ class FakeGateway:
         self._confirms = confirms
         self._raises = raises
         self._raises_on = raises_on
+        self._claim_message = claim_message
+        self._rejected_days = rejected_days or set()
+        self._unconfirmed_days = unconfirmed_days or set()
+        self._raises_for_days = raises_for_days or {}
         self.calls: list[tuple[str, str]] = []
+        self.claimed: list[dt.date] = []
+        self.confirmations: list[tuple[dt.date, int, float]] = []
 
     def _maybe_raise(self, what: str) -> None:
         self.calls.append((what, ""))
@@ -66,15 +76,24 @@ class FakeGateway:
 
     def bookable(self, date: dt.date) -> bool:
         self._maybe_raise("bookable")
+        if date.isoformat() in self._raises_for_days:
+            raise self._raises_for_days[date.isoformat()]
         return date.isoformat() in self._bookable
 
     def claim(self, date: dt.date) -> ClaimResult:
         self._maybe_raise("claim")
-        return ClaimResult(self._claim_accepted, "Success" if self._claim_accepted else "no room")
+        self.claimed.append(date)
+        accepted = self._claim_accepted and date.isoformat() not in self._rejected_days
+        if self._claim_message is not None:
+            return ClaimResult(accepted, self._claim_message)
+        return ClaimResult(accepted, "Success" if accepted else "no room")
 
     def confirm(self, date: dt.date, *, tries: int = 8, gap: float = 1.5) -> Booking | None:
         self._maybe_raise("confirm")
-        return Booking(date, 25228, "11 Level 3") if self._confirms else None
+        self.confirmations.append((date, tries, gap))
+        if not self._confirms or date.isoformat() in self._unconfirmed_days:
+            return None
+        return Booking(date, 25228, "11 Level 3")
 
     def release(self, booking: Booking) -> bool:
         self._maybe_raise("release")
