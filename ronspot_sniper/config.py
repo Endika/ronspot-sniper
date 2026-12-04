@@ -8,14 +8,13 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import os
-import tempfile
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .atomic import write_json_private
 from .domain import SniperConfig
 
 DEFAULT_CONFIG = Path("~/.ronspot/config.toml").expanduser()
@@ -124,13 +123,5 @@ def save_cookies(path: Path, fresh: Mapping[str, str]) -> bool:
         return False
     for cookie, value in rotated:
         cookie["value"] = value
-    handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=".session-")
-    try:
-        with os.fdopen(handle, "w") as stream:
-            json.dump(raw, stream)
-        Path(tmp).replace(path)
-        path.chmod(0o600)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    write_json_private(path, raw)
     return True

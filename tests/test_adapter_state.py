@@ -55,3 +55,26 @@ def test_a_malformed_state_file_starts_from_scratch_instead_of_crashing(tmp_path
 
     assert loaded == State()
     loaded.forget_past(dt.date(2026, 9, 22))
+
+
+def test_a_known_field_after_an_unknown_or_mistyped_one_is_still_loaded(tmp_path):
+    path = tmp_path / "state.json"
+    path.write_text('{"gone": 1, "backoff_level": "high", "last_sweep": 5.0}')
+
+    assert load_state(path) == State(last_sweep=5.0)
+
+
+def test_saving_creates_the_missing_parent_directories(tmp_path):
+    path = tmp_path / "a" / "b" / "state.json"
+
+    save_state(State(), path)
+
+    assert load_state(path) == State()
+
+
+def test_the_state_file_is_indented_to_be_read_by_a_person(tmp_path):
+    path = tmp_path / "state.json"
+
+    save_state(State(rejected={"2026-09-22": 2}), path)
+
+    assert '\n "rejected": {\n  "2026-09-22": 2\n }' in path.read_text()

@@ -5,6 +5,9 @@ from __future__ import annotations
 import datetime as dt
 import time
 from dataclasses import dataclass, field
+from typing import TypeVar
+
+V = TypeVar("V")
 
 BASE_BACKOFF = 300.0
 MAX_BACKOFF = 7200.0
@@ -40,12 +43,10 @@ class State:
 
     def forget_past(self, today: dt.date) -> None:
         """Drop yesterday, so the file never grows without bound."""
-        self.covered = {
-            d: bay for d, bay in self.covered.items() if dt.date.fromisoformat(d) >= today
-        }
-        self.rejected = {
-            d: n for d, n in self.rejected.items() if dt.date.fromisoformat(d) >= today
-        }
-        self.confirmed_at = {
-            d: t for d, t in self.confirmed_at.items() if dt.date.fromisoformat(d) >= today
-        }
+        self.covered = _from(self.covered, today)
+        self.rejected = _from(self.rejected, today)
+        self.confirmed_at = _from(self.confirmed_at, today)
+
+
+def _from(dated: dict[str, V], today: dt.date) -> dict[str, V]:
+    return {d: v for d, v in dated.items() if dt.date.fromisoformat(d) >= today}
