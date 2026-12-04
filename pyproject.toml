@@ -13,7 +13,7 @@ requires-python = ">=3.11"
 dependencies = ["requests>=2.31"]
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11", "types-requests", "mutmut==3.10.0"]
+dev = ["pytest-cov>=7", "pytest>=8", "ruff>=0.6", "mypy>=1.11", "types-requests", "mutmut==3.10.0"]
 
 [project.scripts]
 ronspot-sniper = "ronspot_sniper.cli:main"
@@ -59,3 +59,9 @@ disable_mutation_types = ["string.lower", "string.upper"]
 [[tool.mypy.overrides]]
 module = "tests.*"
 disallow_untyped_defs = false
+
+[tool.coverage.run]
+source = ["ronspot_sniper"]
+
+[tool.coverage.report]
+fail_under = 97
